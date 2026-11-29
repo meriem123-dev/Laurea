@@ -11,3 +11,5 @@ export interface Defense {
 
 // Données saisies dans le formulaire (la durée est gérée par l'application)
 export type DefenseFormData = Omit<Defense, 'id' | 'duration'>
+
+export type BusyEntry = { defenseId: number; until: string };
