@@ -1,5 +1,6 @@
 // src/rooms/rooms.controller.ts
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -8,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import { AuthGuard } from "@nestjs/passport";
@@ -34,6 +36,16 @@ export class RoomsController {
   findAll() {
     return this.roomsService.findAll();
   }
+
+    @Roles(Role.ADMIN_STAFF, Role.TEACHER)
+    @Get("availability")
+    availability(@Query("at") at?: string) {
+      const date = at ? new Date(at) : new Date();
+      if (Number.isNaN(date.getTime())) {
+        throw new BadRequestException("Paramètre 'at' invalide (ISO attendu).");
+      }
+      return this.roomsService.availability(date);
+    }
 
   @Roles(Role.ADMIN_STAFF, Role.TEACHER, Role.STUDENT)
   @Get(":id")

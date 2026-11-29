@@ -8,6 +8,7 @@ import type {
 } from "../api/professors.api";
 import { getErrorMessage } from "../../../utils/apiError";
 import type { ImportResult } from "../../../types/student";
+import type { BusyEntry } from "../../../types/defense";
 
 export const useProfessorsStore = defineStore("professors", () => {
   const items = ref<ApiProfessor[]>([]);
@@ -62,6 +63,16 @@ export const useProfessorsStore = defineStore("professors", () => {
     return professorsApi.downloadProfessorsTemplate();
   }
 
+  const busy = ref<Record<string, BusyEntry>>({});
+
+  async function fetchAvailability() {
+    try {
+      busy.value = await professorsApi.fetchProfessorsAvailability();
+    } catch {
+      // on garde l'ancienne valeur : un échec de polling ne doit pas casser la page
+    }
+  }
+
   return {
     items,
     loading,
@@ -72,5 +83,7 @@ export const useProfessorsStore = defineStore("professors", () => {
     remove,
     importFile,
     downloadTemplate,
+    busy,
+    fetchAvailability
   };
 });

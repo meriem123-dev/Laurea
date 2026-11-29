@@ -30,13 +30,32 @@ import { storeToRefs } from "pinia";
 import { isAxiosError } from "axios";
 import { getErrorMessage } from "../../utils/apiError";
 import { useAdminDefenses } from "../../composables/useAdminDefenses";
+import { usePolling } from "../../composables/usePolling.js";
+import { roomLiveStatus } from "../../utils/liveAvailability.js";
 
 const roomsStore = useRoomsStore();
-const { items: rooms, loading, error } = storeToRefs(roomsStore);
+const { items: rooms, loading, error, busy } = storeToRefs(roomsStore);
+const { defenses, fetchDefenses } = useAdminDefenses();
+
+const date = ref(todayISO());
+const day = computed(() => date.value || todayISO());
+
+onMounted(() => roomsStore.fetchAll());
+usePolling(() => {
+  roomsStore.fetchAvailability();
+  fetchDefenses();
+});
+
+
+function statusOf(room: Room) {
+  // aujourd'hui : dispo en temps réel ; autre jour : ton calcul par jour existant
+  if (day.value === todayISO()) return roomLiveStatus(busy.value[room.id]);
+  return roomAvailability(room, defenses.value, day.value);
+}
+
 const isSaving = ref(false);
 const formError = ref<string | null>(null);
 
-onMounted(() => roomsStore.fetchAll());
 
 function apiMessage(e: unknown): string {
   if (isAxiosError(e)) {
@@ -47,12 +66,7 @@ function apiMessage(e: unknown): string {
   return "Une erreur est survenue. Réessayez.";
 }
 
-// soutenances du back (disponibilité des salles, nombre de soutenances par salle)
-const { defenses, fetchDefenses } = useAdminDefenses();
-onMounted(() => fetchDefenses());
-// Jour pour lequel on calcule la disponibilité (par défaut : aujourd'hui)
-const date = ref(todayISO());
-const day = computed(() => date.value || todayISO());
+
 
 // Salle ciblée par la modification, la fiche ou la suppression (null = création)
 const selected = ref<Room | null>(null);
@@ -86,9 +100,6 @@ const initialValues = computed(() =>
   selected.value ? roomToFormValues(selected.value) : undefined,
 );
 
-function statusOf(room: Room) {
-  return roomAvailability(room, defenses.value, day.value);
-}
 
 function bookingCount(room: Room): number {
   return defenses.value.filter((defense) => defense.roomId === room.id).length;

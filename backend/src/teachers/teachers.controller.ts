@@ -42,6 +42,17 @@ export class TeachersController {
   dashboard(@Req() req: { user: { id: string } }) {
     return this.dashboardService.forUser(req.user.id);
   }
+
+  @Roles(Role.ADMIN_STAFF, Role.TEACHER)
+  @Get("availability")
+  availability(@Query("at") at?: string) {
+    const date = at ? new Date(at) : new Date();
+    if (Number.isNaN(date.getTime())) {
+      throw new BadRequestException("Paramètre 'at' invalide (ISO attendu).");
+    }
+    return this.teachersService.availability(date);
+  }
+  
   @Roles(Role.ADMIN_STAFF)
   @Post()
   create(@Body() dto: CreateTeacherDto) {

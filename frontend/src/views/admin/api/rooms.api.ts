@@ -1,5 +1,6 @@
 import type { Room, RoomFormData, RoomTone } from "../../../types/room";
 import { http } from "../../../api/http";
+import type { BusyEntry } from "../../../types/defense";
 
 export interface RoomDto {
   id: string;
@@ -37,4 +38,10 @@ export async function updateRoom(
 
 export async function deleteRoom(id: string): Promise<void> {
   await http.delete(`api/rooms/${id}`);
+}
+
+
+export async function fetchRoomsAvailability() {
+  const { data } = await http.get<Record<string, BusyEntry>>("api/rooms/availability");
+  return data;
 }

@@ -1,6 +1,7 @@
 import type { Professor, ProfessorTitle } from "../../../types/professor";
 import type { AccountStatus, ImportResult } from "../../../types/student";
 import { http } from "../../../api/http";
+import type { BusyEntry } from "../../../types/defense";
 
 /*
  * Le type Professor (types/professor.ts) reste inchangé : les autres pages
@@ -137,5 +138,12 @@ export async function downloadProfessorsTemplate(): Promise<Blob> {
   const { data } = await http.get<Blob>("api/teachers/import/template", {
     responseType: "blob",
   });
+  return data;
+}
+
+
+
+export async function fetchProfessorsAvailability() {
+  const { data } = await http.get<Record<string, BusyEntry>>("api/teachers/availability");
   return data;
 }
