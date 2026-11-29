@@ -1,6 +1,8 @@
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { NotificationType, Role } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { MailService } from "../auth/mail.service";
+import { UpdateNotificationPreferencesDto } from "./dto/update-notification-preferences.dto";
 
 // contenu d'une notification (le destinataire est choisi par la méthode appelée)
 export interface NotificationInput {
@@ -13,28 +15,109 @@ export interface NotificationInput {
 // nombre de notifications renvoyées (les plus récentes)
 const LIST_LIMIT = 50;
 
+type Preference = {
+  email: boolean;
+  defense: boolean;
+  project: boolean;
+  jury: boolean;
+  result: boolean;
+};
+
+// utilisateur sans préférences enregistrées : tout est activé
+const DEFAULT_PREFERENCE: Preference = {
+  email: true, // mettre false pour désactiver la copie e-mail par défaut
+  defense: true,
+  project: true,
+  jury: true,
+  result: true,
+};
+
+// catégorie -> colonne de préférence (SYSTEM : toujours envoyé)
+const PREF_FIELD: Record<
+  Exclude<NotificationType, "SYSTEM">,
+  keyof Omit<Preference, "email">
+> = {
+  DEFENSE: "defense",
+  PROJECT: "project",
+  JURY: "jury",
+  RESULT: "result",
+};
+
+// soutenances et jurys ont déjà leurs e-mails officiels (convocations, liens de réponse) :
+// la copie par e-mail ne concerne que les catégories sans e-mail
+const EMAIL_COPY_TYPES: NotificationType[] = ["PROJECT", "RESULT"];
+
+// même format que le type Settings du front
+const toSettings = (p: Preference) => ({
+  emailNotifications: p.email,
+  notifyTypes: {
+    defense: p.defense,
+    project: p.project,
+    jury: p.jury,
+    result: p.result,
+    system: true,
+  },
+});
+
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+    constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {}
 
   /* ---------- Création (appelée par les autres modules) ---------- */
 
-  // une notification ne doit jamais faire échouer l'action principale (planifier, valider…) :
+   // une notification ne doit jamais faire échouer l'action principale (planifier, valider…) :
   // en cas d'erreur on l'écrit dans les logs et on continue
   async notifyUsers(userIds: string[], input: NotificationInput) {
     const ids = [...new Set(userIds.filter(Boolean))];
     if (ids.length === 0) return;
     try {
-      await this.prisma.notification.createMany({
-        data: ids.map((userId) => ({ userId, ...input })),
+      const prefs = await this.prisma.notificationPreference.findMany({
+        where: { userId: { in: ids } },
       });
+      const prefOf = (id: string) =>
+        prefs.find((p) => p.userId === id) ?? DEFAULT_PREFERENCE;
+
+      // catégorie désactivée par l'utilisateur : rien n'est créé pour lui
+      const recipients = ids.filter((id) => {
+        if (input.type === "SYSTEM") return true;
+        return prefOf(id)[PREF_FIELD[input.type]];
+      });
+      if (recipients.length === 0) return;
+
+      await this.prisma.notification.createMany({
+        data: recipients.map((userId) => ({ userId, ...input })),
+      });
+
+      // copie par e-mail en arrière-plan : l'action principale n'attend pas Mailjet
+      if (EMAIL_COPY_TYPES.includes(input.type)) {
+        const emailIds = recipients.filter((id) => prefOf(id).email);
+        void this.sendEmailCopies(emailIds, input);
+      }
     } catch (e) {
       this.logger.error(`Notification non créée : ${input.title}`, e as Error);
     }
   }
 
+  private async sendEmailCopies(userIds: string[], input: NotificationInput) {
+    if (userIds.length === 0) return;
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: userIds }, isActive: true },
+        select: { email: true },
+      });
+      await Promise.all(
+        users.map((u) => this.mail.sendNotificationCopy(u.email, input)),
+      );
+    } catch (e) {
+      this.logger.error(`Copie e-mail non envoyée : ${input.title}`, e as Error);
+    }
+  }
   // tous les comptes administrateur
   async notifyAdmins(input: NotificationInput) {
     const admins = await this.prisma.user.findMany({
@@ -75,7 +158,31 @@ export class NotificationsService {
       input,
     );
   }
+  /* ---------- Préférences (routes /notifications/preferences) ---------- */
 
+  async getPreferences(userId: string) {
+    const p = await this.prisma.notificationPreference.findUnique({
+      where: { userId },
+    });
+    return toSettings(p ?? DEFAULT_PREFERENCE);
+  }
+
+  async updatePreferences(userId: string, dto: UpdateNotificationPreferencesDto) {
+    const data = {
+      email: dto.emailNotifications,
+      defense: dto.defense,
+      project: dto.project,
+      jury: dto.jury,
+      result: dto.result,
+    };
+    // première modification : la ligne est créée (les champs non envoyés restent à true)
+    const p = await this.prisma.notificationPreference.upsert({
+      where: { userId },
+      create: { userId, ...data },
+      update: data,
+    });
+    return toSettings(p);
+  }
   /* ---------- Lecture / mise à jour (routes /notifications) ---------- */
 
   async findMine(userId: string) {

@@ -58,7 +58,24 @@ export class MailService {
       link: p.link ?? `${front}/login`,
     });
   }
-
+  // copie par e-mail d'une notification de la cloche (option « Recevoir aussi par e-mail »)
+  sendNotificationCopy(
+    to: string,
+    p: { title: string; message: string; link?: string },
+  ) {
+    const front = (process.env.FRONTEND_URL ?? "").split(",")[0]?.trim();
+    return this.send({
+      to,
+      subject: p.title,
+      // titre et message peuvent contenir un titre de projet : on échappe le HTML
+      title: escapeHtml(p.title),
+      intro: escapeHtml(p.message),
+      button: "Voir dans Laurea",
+      link: `${front}${p.link ?? "/login"}`,
+      footer:
+        "Vous recevez ce message car l'option « Recevoir aussi par e-mail » est activée dans vos paramètres Laurea.",
+    });
+  }
   private async send(p: {
     to: string;
     subject: string;
