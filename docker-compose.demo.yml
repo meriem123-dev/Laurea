@@ -18,7 +18,7 @@ services:
 
   # Tâche unique : migrations Prisma + seed (admin et salles), puis s'arrête
   migrate:
-    image: meriemdev2004/soutenances-migrate:${TAG:-v1.0}
+    image: meriemdev2004/soutenances-migrate:${TAG:-v1.1}
     command: sh -c "npx prisma migrate deploy && npx tsx prisma/seed.ts"
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/soutenances
@@ -32,7 +32,7 @@ services:
     restart: "no"
 
   api:
-    image: meriemdev2004/soutenances-api:${TAG:-v1.0}
+    image: meriemdev2004/soutenances-api:${TAG:-v1.1}
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/soutenances
       FRONTEND_URL: http://localhost:8080
@@ -53,7 +53,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: meriemdev2004/soutenances-web:${TAG:-v1.0}
+    image: meriemdev2004/soutenances-web:${TAG:-v1.1}
     ports:
       - "8080:80"
     depends_on:

@@ -7,7 +7,6 @@ import BaseButton from '../common/BaseButton.vue'
 import SegmentedControl from '../common/SegmentedControl.vue'
 import BaseCheckbox from '../forms/BaseCheckbox.vue'
 import BaseInput from '../forms/BaseInput.vue'
-import { demoEmails } from '../../mocks/demoAccounts'
 import { ROLE_OPTIONS } from '../../utils/roles'
 import type { LoginPayload, UserRole } from '../../types/auth'
 
