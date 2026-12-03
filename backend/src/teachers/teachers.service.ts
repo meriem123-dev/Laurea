@@ -11,6 +11,7 @@ import { AuthService } from "../auth/auth.service";
 import { CreateTeacherDto } from "./dto/create-teacher.dto";
 import { UpdateTeacherDto } from "./dto/update-teacher.dto";
 import { NotificationsService } from "../notifications/notifications.service";
+import { toRange } from "../defenses/defense-time.util";
 
 // On n'expose jamais le passwordHash
 // _count : nombre de projets encadrés et de jurys (affichés sur la carte du professeur)
@@ -142,6 +143,37 @@ export class TeachersService {
     });
     if (!teacher) throw new NotFoundException("Profil enseignant introuvable");
     return teacher;
+  }
+
+  async availability(at: Date = new Date()) {
+    // jour calendaire local -> minuit UTC de ce jour, pour matcher le @db.Date
+    const day = new Date(
+      Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()),
+    );
+
+    const defenses = await this.prisma.defense.findMany({
+      where: { date: day },
+      select: {
+        id: true,
+        date: true,
+        time: true,
+        duration: true,
+        presidentId: true,
+        members: { select: { teacherId: true } },
+      },
+    });
+
+    const busy: Record<string, { defenseId: number; until: string }> = {};
+    for (const d of defenses) {
+      const { start, end } = toRange(d.date, d.time, d.duration);
+      if (!(start <= at && at < end)) continue;
+
+      const ids = [d.presidentId, ...d.members.map((m) => m.teacherId)];
+      for (const teacherId of ids) {
+        busy[teacherId] = { defenseId: d.id, until: end.toISOString() };
+      }
+    }
+    return busy; // objet simple, sérialisable
   }
 
   private handleUniqueError(e: unknown) {

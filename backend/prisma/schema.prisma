@@ -84,6 +84,7 @@ model User {
   student       Student?
   teacher       Teacher?
   notifications Notification[]
+  notificationPreference NotificationPreference?
 }
 
 model PasswordResetToken {
@@ -280,4 +281,15 @@ model Notification {
   createdAt DateTime         @default(now())
 
   @@index([userId, read])
+}
+// Préférences de notification d'un utilisateur (absence de ligne = tout activé)
+model NotificationPreference {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email     Boolean  @default(true) // copie par e-mail des notifications Projets et Résultats
+  defense   Boolean  @default(true)
+  project   Boolean  @default(true)
+  jury      Boolean  @default(true)
+  result    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
 }

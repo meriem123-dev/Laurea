@@ -8,9 +8,14 @@ import InitialsAvatar from '../common/InitialsAvatar.vue'
 import { availability, displayName, initials } from '../../utils/professor'
 import type { Professor } from '../../types/professor'
 
+
+type Status = ReturnType<typeof availability>
+
 const props = defineProps<{
   professor: Professor
+  status?: Status // statut live fourni par la page ; sinon on garde l'ancien calcul
 }>()
+
 
 const emit = defineEmits<{
   view: [professor: Professor]
@@ -24,6 +29,7 @@ const menuItems: ActionMenuItem[] = [
 ]
 
 const status = computed(() => availability(props.professor))
+const badge = computed(() => props.status ?? availability(props.professor))
 const stats = computed(() => [
   { label: 'Jurys', value: props.professor.juryCount },
   { label: 'Projets', value: props.professor.projectCount },
@@ -55,7 +61,7 @@ function onAction(key: string) {
       </h2>
       <p class="mt-1 text-xs text-text-muted">{{ professor.specialty }}</p>
 
-      <BaseBadge :tone="status.tone" class="mt-3">{{ status.label }}</BaseBadge>
+      <BaseBadge :tone="badge.tone" class="mt-3">{{ badge.label }}</BaseBadge>
     </div>
 
     <dl class="mt-5 grid grid-cols-2 divide-x divide-border border-y border-border py-4">

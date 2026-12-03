@@ -13,29 +13,38 @@ defineProps<{
   descriptions: Record<ConfigurableType, string>
 }>()
 
-const { settings } = useSettings()
+const { settings, error, update } = useSettings()
 
 const types: ConfigurableType[] = ['defense', 'project', 'jury', 'result']
 </script>
 
 <template>
   <BaseCard title="Notifications" subtitle="Choisissez ce que vous souhaitez recevoir">
-    <!-- TODO backend : enregistrer ces préférences côté serveur (elles sont ici stockées dans le navigateur) -->
     <div class="-mt-4 divide-y divide-border">
       <BaseSwitch
         id="setting-email"
-        v-model="settings.emailNotifications"
+        :modelValue="settings.emailNotifications"
         label="Recevoir aussi par e-mail"
-        description="Un message est envoyé à votre adresse pour les notifications importantes."
+        description="Copie par e-mail des notifications Projets et Résultats. Les convocations aux soutenances et les invitations au jury sont toujours envoyées par e-mail."
+        @update:modelValue="update({ emailNotifications: $event })"
       />
       <BaseSwitch
         v-for="type in types"
         :id="`setting-notify-${type}`"
         :key="type"
-        v-model="settings.notifyTypes[type]"
+        :modelValue="settings.notifyTypes[type]"
         :label="NOTIFICATION_META[type].label"
         :description="descriptions[type]"
+        @update:modelValue="update({ [type]: $event })"
       />
     </div>
+
+    <p
+      v-if="error"
+      role="alert"
+      class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+    >
+      {{ error }}
+    </p>
   </BaseCard>
 </template>

@@ -1,17 +1,16 @@
 import { computed, ref } from 'vue'
-import { professors } from '../mocks/professors'
-import { projects } from '../mocks/projects'
-import { results as resultsMock } from '../mocks/results'
-import { students } from '../mocks/students'
+import { http } from '../api/http'
 import type { Professor } from '../types/professor'
 import type { Project } from '../types/project'
 import type { DefenseResult, PublicationState } from '../types/result'
 import type { Student } from '../types/student'
 import { finalGrade, publicationState } from '../utils/result'
+import { useDefensesData } from './useDefensesData'
 
-// État partagé au niveau du module.
-// TODO backend : remplacer par un store Pinia branché sur l'API (avec états chargement / erreur).
-const results = ref<DefenseResult[]>(resultsMock.map((result) => ({ ...result })))
+// État partagé au niveau du module, rempli depuis le backend
+const results = ref<DefenseResult[]>([])
+const loading = ref(false)
+const error = ref<string | null>(null)
 
 // Une ligne par étudiant (une soutenance de binôme donne deux lignes)
 export interface ResultView {
@@ -24,29 +23,46 @@ export interface ResultView {
   graders: { professor: Professor | undefined; value: number }[]
 }
 
+// On réutilise les listes déjà chargées par useDefensesData
+const { students, projects, professors } = useDefensesData()
+
 function toView(result: DefenseResult): ResultView {
   return {
-    defenseId: result.id, // données fictives : un résultat = une soutenance
+    defenseId: result.id ?? result.id,
     result,
-    student: students.find((item) => item.id === result.studentId),
-    project: projects.find((item) => item.studentIds.includes(result.studentId)),
+    student: students.value.find((s) => s.id === result.studentId),
+    project: projects.value.find((p) => p.studentIds.includes(result.studentId)),
     state: publicationState(result),
     finalGrade: finalGrade(result),
     graders: result.grades.map((grade) => ({
-      professor: professors.find((item) => item.id === grade.professorId),
+      professor: professors.value.find((p) => p.id === grade.professorId),
       value: grade.value,
     })),
+  }
+}
+
+async function fetchResults() {
+  loading.value = true
+  error.value = null
+  try {
+    const { data } = await http.get<DefenseResult[]>('/results')
+    results.value = data
+  } catch (e: any) {
+    error.value = e?.response?.data?.message ?? e?.message ?? 'Erreur inconnue'
+  } finally {
+    loading.value = false
   }
 }
 
 export function useResultsData() {
   const views = computed(() => results.value.map(toView))
 
-  function publish(id: number) {
-    results.value = results.value.map((result) =>
-      result.id === id ? { ...result, published: true } : result,
-    )
+  async function publish(id: number) {
+    const { data: updated } = await http.patch<DefenseResult>(`/results/${id}`, {
+      published: true,
+    })
+    results.value = results.value.map((r) => (r.id === id ? updated : r))
   }
 
-  return { views, publish }
+  return { views, loading, error, fetchResults, publish }
 }

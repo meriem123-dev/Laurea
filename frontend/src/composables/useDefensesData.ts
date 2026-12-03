@@ -1,9 +1,5 @@
 import { computed, ref } from 'vue'
-import { defenses as defensesMock } from '../mocks/defenses'
-import { professors } from '../mocks/professors'
-import { projects } from '../mocks/projects'
-import { rooms } from './useRoomsData'
-import { students } from '../mocks/students'
+import { http } from '../api/http'
 import type { Defense } from '../types/defense'
 import type { Professor } from '../types/professor'
 import type { Project } from '../types/project'
@@ -12,11 +8,14 @@ import type { Student } from '../types/student'
 import { teamMembers } from '../utils/project'
 import { fullName } from '../utils/student'
 
-// État partagé au niveau du module : la page Jurys et la page Soutenances voient les mêmes données.
-// TODO backend : remplacer par un store Pinia branché sur l'API (avec états chargement / erreur).
-const defenses = ref<Defense[]>([...defensesMock])
+const defenses = ref<Defense[]>([])
+const projects = ref<Project[]>([])
+const professors = ref<Professor[]>([])
+const students = ref<Student[]>([])
+const rooms = ref<Room[]>([])
+const loading = ref(false)
+const error = ref<string | null>(null)
 
-// Soutenance enrichie avec les objets liés, prête à être affichée
 export interface DefenseView {
   defense: Defense
   project: Project | undefined
@@ -28,19 +27,42 @@ export interface DefenseView {
 }
 
 function toView(defense: Defense): DefenseView {
-  const project = projects.find((item) => item.id === defense.projectId)
-  const team = project ? teamMembers(project, students) : []
+  const project = projects.value.find((p) => p.id === defense.projectId)
+  const team = project ? teamMembers(project, students.value) : []
 
   return {
     defense,
     project,
     students: team,
-    studentNames: team.map((student) => fullName(student)).join(', '),
-    room: rooms.find((item) => item.id === defense.roomId),
-    president: professors.find((item) => item.id === defense.presidentId),
+    studentNames: team.map((s) => fullName(s)).join(', '),
+    room: rooms.value.find((r) => r.id === defense.roomId),
+    president: professors.value.find((p) => p.id === defense.presidentId),
     members: defense.memberIds
-      .map((id) => professors.find((item) => item.id === id))
-      .filter((professor): professor is Professor => professor !== undefined),
+      .map((id) => professors.value.find((p) => p.id === id))
+      .filter((p): p is Professor => p !== undefined),
+  }
+}
+
+async function fetchAll() {
+  loading.value = true
+  error.value = null
+  try {
+    const [d, p, pr, s, r] = await Promise.all([
+      http.get<Defense[]>('/defenses'),
+      http.get<Project[]>('/projects'),
+      http.get<Professor[]>('/professors'),
+      http.get<Student[]>('/students'),
+      http.get<Room[]>('/rooms'),
+    ])
+    defenses.value = d.data
+    projects.value = p.data
+    professors.value = pr.data
+    students.value = s.data
+    rooms.value = r.data
+  } catch (e: any) {
+    error.value = e?.response?.data?.message ?? e?.message ?? 'Erreur inconnue'
+  } finally {
+    loading.value = false
   }
 }
 
@@ -51,32 +73,25 @@ export function useDefensesData() {
       .map(toView),
   )
 
-  function addDefense(data: Omit<Defense, 'id'>): Defense {
-    const id = Math.max(0, ...defenses.value.map((defense) => defense.id)) + 1
-    const created: Defense = { id, ...data }
+  async function addDefense(data: Omit<Defense, 'id'>): Promise<Defense> {
+    const { data: created } = await http.post<Defense>('/defenses', data)
     defenses.value = [...defenses.value, created]
     return created
   }
 
-  function updateDefense(id: number, data: Partial<Omit<Defense, 'id'>>) {
-    defenses.value = defenses.value.map((defense) =>
-      defense.id === id ? { ...defense, ...data } : defense,
-    )
+  async function updateDefense(id: number, data: Partial<Omit<Defense, 'id'>>) {
+    const { data: updated } = await http.patch<Defense>(`/defenses/${id}`, data)
+    defenses.value = defenses.value.map((d) => (d.id === id ? updated : d))
   }
 
-  function removeDefense(id: number) {
-    defenses.value = defenses.value.filter((defense) => defense.id !== id)
+  async function removeDefense(id: number) {
+    await http.delete(`/defenses/${id}`)
+    defenses.value = defenses.value.filter((d) => d.id !== id)
   }
 
   return {
-    defenses,
-    views,
-    projects,
-    professors,
-    rooms,
-    toView,
-    addDefense,
-    updateDefense,
-    removeDefense,
+    defenses, views, projects, professors, students, rooms,
+    loading, error, fetchAll, toView,
+    addDefense, updateDefense, removeDefense,
   }
 }

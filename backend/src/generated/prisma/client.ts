@@ -109,3 +109,8 @@ export type DefenseEvaluation = Prisma.DefenseEvaluationModel
  * 
  */
 export type Notification = Prisma.NotificationModel
+/**
+ * Model NotificationPreference
+ * 
+ */
+export type NotificationPreference = Prisma.NotificationPreferenceModel

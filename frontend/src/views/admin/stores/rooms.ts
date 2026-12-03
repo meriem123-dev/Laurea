@@ -5,9 +5,11 @@ import {
   deleteRoom,
   fetchRooms,
   updateRoom,
+  fetchRoomsAvailability
 } from "../api/rooms.api";
 import { getErrorMessage } from "../../../utils/apiError";
 import type { Room, RoomFormData } from "../../../types/room";
+import type { BusyEntry } from "../../../types/defense";
 
 export const useRoomsStore = defineStore("rooms", () => {
   const items = ref<Room[]>([]);
@@ -46,5 +48,15 @@ export const useRoomsStore = defineStore("rooms", () => {
     items.value = items.value.filter((item) => item.id !== id);
   }
 
-  return { items, loading, error, fetchAll, create, update, remove };
+    const busy = ref<Record<string, BusyEntry>>({});
+  
+    async function fetchAvailability() {
+      try {
+        busy.value = await fetchRoomsAvailability();
+      } catch {
+        // on garde l'ancienne valeur : un échec de polling ne doit pas casser la page
+      }
+    }
+
+  return { items, loading, error, fetchAll, create, update, remove,busy,fetchAvailability };
 });

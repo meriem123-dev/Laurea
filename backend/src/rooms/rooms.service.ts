@@ -8,6 +8,7 @@ import { Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateRoomDto } from "./dto/create-room.dto";
 import { UpdateRoomDto } from "./dto/update-room.dto";
+import { toRange } from "../defenses/defense-time.util";
 
 @Injectable()
 export class RoomsService {
@@ -60,6 +61,34 @@ export class RoomsService {
     return { deleted: true };
   }
 
+  // disponibilté
+
+  async availability(at: Date = new Date()) {
+    // jour calendaire local -> minuit UTC, pour matcher le @db.Date
+    const day = new Date(
+      Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()),
+    );
+
+    const defenses = await this.prisma.defense.findMany({
+      where: { date: day },
+      select: {
+        id: true,
+        roomId: true,
+        time: true,
+        duration: true,
+        date: true,
+      },
+    });
+
+    const busy: Record<string, { defenseId: number; until: string }> = {};
+    for (const d of defenses) {
+      const { start, end } = toRange(d.date, d.time, d.duration);
+      if (start <= at && at < end) {
+        busy[d.roomId] = { defenseId: d.id, until: end.toISOString() };
+      }
+    }
+    return busy; // objet simple, sérialisable
+  }
   private handleUniqueError(e: unknown) {
     if (
       e instanceof Prisma.PrismaClientKnownRequestError &&
