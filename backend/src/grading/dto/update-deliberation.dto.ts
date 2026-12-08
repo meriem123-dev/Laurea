@@ -6,7 +6,7 @@ export class UpdateDeliberationDto {
   @ValidateIf((_, value) => value !== null)
   @IsNumber()
   @Min(0)
-  @Max(20)
+  @Max(10)
   finalGrade?: number | null;
 
   @IsOptional()
