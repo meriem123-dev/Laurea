@@ -369,7 +369,7 @@ export class GradingService implements OnModuleInit {
 
     const [h, m] = defense.time.split(":").map(Number);
     const endMin = h * 60 + m + defense.duration;
-    const endTime = `${String(Math.floor(endMin / 60) % 24).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+    const endTime = `${String(Math.floor(endMin / 60) % 26).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
 
     return {
       defenseId: defense.id,
