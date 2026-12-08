@@ -33,8 +33,7 @@ const steps = ['Déposé', 'Validé', 'Planifié', 'Soutenu', 'Noté', 'Clos']
       <h2
         class="mt-6 font-display text-5xl font-normal leading-[1.08] tracking-tight motion-safe:animate-fade-up [animation-delay:300ms] xl:text-6xl"
       >
-        Organisez <em class="italic text-brass-light">l’excellence</em>, du projet à la
-        soutenance.
+        Organisez <em class="italic text-brass-light">l’excellence</em>, DEMO
       </h2>
 
       <p
