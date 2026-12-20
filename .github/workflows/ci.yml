@@ -104,9 +104,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
         working-directory: backend
 
-      # zod bloqué en 3.x à cause de @vee-validate/zod
-      # acceptée à revoir quand vee-validate supportera zod 4
+      # Exception temporaire : Zod 3 requis par @vee-validate/zod 4.15.1
+      # Migration vers Zod 4 à prévoir dès que l'intégration sera compatible.
       - name: Audit frontend
-        if: always()
-        run: npx audit-ci@^7 --skip-dev --high --allowlist GHSA-mrhx-c7xc-m3w5 GHSA-fc5q-39xc-vjpf
+        run: npx audit-ci@^7 --skip-dev --high --allowlist GHSA-mrhx-c7xc-m3w5
         working-directory: frontend
