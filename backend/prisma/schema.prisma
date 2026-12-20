@@ -81,6 +81,7 @@ model User {
   updatedAt     DateTime             @updatedAt
   createdAt     DateTime             @default(now())
   resetTokens   PasswordResetToken[]
+  refreshTokens RefreshToken[]
   student       Student?
   teacher       Teacher?
   notifications Notification[]
@@ -95,6 +96,20 @@ model PasswordResetToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  familyId  String    // regroupe la chaîne de rotation d'une session
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
 }
 
 model Student {

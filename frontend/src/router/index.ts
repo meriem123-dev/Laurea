@@ -88,7 +88,7 @@ const router = createRouter({
           component: () => import("../views/admin/NotificationsView.vue"),
           meta: { title: "Notifications" },
         },
-                {
+        {
           path: "admins",
           name: "admin-admins",
           component: () => import("../views/admin/AdminsView.vue"),
@@ -214,31 +214,34 @@ const router = createRouter({
 });
 
 //nav guard pour vérifier la validité du token et son role
-router.beforeEach((to) => {
-  // DEV UNIQUEMENT (npm run dev) : les espaces enseignant et étudiant s'ouvrent sans compte backend.
-  // À supprimer quand les comptes enseignants et étudiants existeront côté backend.
+router.beforeEach(async (to) => {
+  const auth = useAuthStore();
+
+  // restaure la session via le cookie refresh_token (une seule fois)
+  const hadUser = !!auth.user;
+  await auth.init();
+
+  // DEV UNIQUEMENT : espaces enseignant/étudiant sans compte backend,
+  // seulement si on n'est pas connecté
   if (
     import.meta.env.DEV &&
+    !auth.isAuthenticated &&
     (to.path.startsWith("/professor") || to.path.startsWith("/student"))
   ) {
     return true;
   }
 
-  const auth = useAuthStore();
-
-  // page protégée sans session valide - login (avec message si le token existait)
-  if (to.meta.requiresAuth && !auth.isSessionValid()) {
-    const expired = !!auth.token;
-    auth.logout();
-    return { path: "/login", query: expired ? { expired: "1" } : {} };
+  // page protégée sans session valide
+  if (to.meta.requiresAuth && !auth.isAuthenticated) {
+    return { path: "/login", query: hadUser ? { expired: "1" } : {} };
   }
 
-  // déjà connectée so pas besoin de revoir le login
-  if (to.path === "/login" && auth.isSessionValid() && auth.user) {
+  // déjà connecté : pas besoin de revoir le login
+  if (to.path === "/login" && auth.isAuthenticated && auth.user) {
     return ROLE_HOME_PATH[auth.user.role];
   }
 
-  // mauvais espace pour ce rôle donc renvoie vers le sien
+  // mauvais espace pour ce rôle : renvoie vers le sien
   const roles = to.meta.roles as UserRole[] | undefined;
   if (roles && auth.user && !roles.includes(auth.user.role)) {
     return ROLE_HOME_PATH[auth.user.role];

@@ -3,8 +3,8 @@ import { computed, ref } from "vue";
 import * as authApi from "./api/auth.api";
 import type { AuthUser } from "./api/auth.api";
 import type { UserRole } from "../../types/auth";
+import { setAccessToken, refreshAccessToken } from "../../api/http";
 
-// pour état global de l'auth
 function loadUser(): AuthUser | null {
   try {
     return JSON.parse(localStorage.getItem("user") ?? "null");
@@ -13,38 +13,40 @@ function loadUser(): AuthUser | null {
   }
 }
 
-//verifie si token expiré
-function isTokenExpired(token: string | null): boolean {
-  if (!token) return true;
-  try {
-    const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const { exp } = JSON.parse(atob(base64));
-    return exp * 1000 < Date.now();
-  } catch {
-    return true;
-  }
-}
-
-//auth état global
 export const useAuthStore = defineStore("auth", () => {
-  // nettoie au démarrage si le token est mort
-  if (isTokenExpired(localStorage.getItem("token"))) {
-    localStorage.removeItem("token");
+  // nettoyage de l'ancien système
+  localStorage.removeItem("token");
+
+  const user = ref<AuthUser | null>(loadUser());
+  const ready = ref(false); // true une fois la session restaurée (ou échouée)
+  const isAuthenticated = computed(() => !!user.value);
+
+  function setSession(accessToken: string, authUser: AuthUser) {
+    setAccessToken(accessToken);
+    user.value = authUser;
+    localStorage.setItem("user", JSON.stringify(authUser));
+  }
+
+  function clearSession() {
+    setAccessToken(null);
+    user.value = null;
     localStorage.removeItem("user");
   }
 
-  const token = ref<string | null>(localStorage.getItem("token"));
-  const user = ref<AuthUser | null>(loadUser());
-
-  function isSessionValid(): boolean {
-    return !!token.value && !isTokenExpired(token.value);
-  }
-
-  function setSession(accessToken: string, authUser: AuthUser) {
-    token.value = accessToken;
-    user.value = authUser;
-    localStorage.setItem("token", accessToken);
-    localStorage.setItem("user", JSON.stringify(authUser));
+  // à appeler une seule fois au démarrage, avant le premier guard
+  let initPromise: Promise<void> | null = null;
+  function init() {
+    initPromise ??= (async () => {
+      if (user.value) {
+        try {
+          setAccessToken(await refreshAccessToken());
+        } catch {
+          clearSession();
+        }
+      }
+      ready.value = true;
+    })();
+    return initPromise;
   }
 
   async function login(email: string, password: string, role: UserRole) {
@@ -59,20 +61,13 @@ export const useAuthStore = defineStore("auth", () => {
     return res.user;
   }
 
-  function logout() {
-    token.value = null;
-    user.value = null;
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  async function logout() {
+    try {
+      await authApi.logout();
+    } finally {
+      clearSession();
+    }
   }
 
-  return {
-    token,
-    user,
-    login,
-    resetPassword,
-    setSession,
-    logout,
-    isSessionValid,
-  };
+  return { user, ready, isAuthenticated, init, login, resetPassword, setSession, logout };
 });
