@@ -8,7 +8,42 @@ declare module "axios" {
   }
 }
 
-export const http = axios.create({ baseURL: import.meta.env.VITE_API_URL });
+let accessToken: string | null = null;
+export const setAccessToken = (t: string | null) => {
+  accessToken = t;
+};
+
+let refreshing: Promise<string> | null = null;
+const refreshClient = axios.create({
+  baseURL: import.meta.env.VITE_API_URL,
+  withCredentials: true,
+});
+
+export function refreshAccessToken() {
+  refreshing ??= refreshClient
+    .post("api/auth/refresh")
+    .then((r) => r.data.accessToken as string)
+    .catch((e) => {
+      localStorage.setItem(
+        "dbg_refresh",
+        JSON.stringify({
+          status: e.response?.status ?? null,
+          message: e.message,
+          at: new Date().toISOString(),
+        }),
+      );
+      throw e;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+export const http = axios.create({
+  baseURL: import.meta.env.VITE_API_URL,
+  withCredentials: true,
+});
 
 const SLOW_AFTER_MS = 4000;
 let slowCount = 0;
@@ -27,8 +62,7 @@ function endTracking(config?: { _wakeTimer?: number; _slow?: boolean }) {
 }
 
 http.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
 
   config._wakeTimer = window.setTimeout(() => {
     config._slow = true;
@@ -40,20 +74,26 @@ http.interceptors.request.use((config) => {
 });
 
 http.interceptors.response.use(
-  (r) => {
-    endTracking(r.config);
-    return r;
-  },
-  (err) => {
+  (r) => { endTracking(r.config); return r; },
+  async (err) => {
     endTracking(err.config);
+    const original = err.config;
 
-    const isLogin = err.config?.url?.includes("/auth/login");
-    const hadToken = !!err.config?.headers?.Authorization;
-    if (err.response?.status === 401 && !isLogin && hadToken) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      if (!window.location.pathname.startsWith("/login")) {
-        window.location.href = "/login?expired=1";
+    const skipRefresh = /\/auth\/(login|refresh|logout|reset-password)/.test(original?.url ?? "");
+
+    if (err.response?.status === 401 && !skipRefresh && !original._retry) {
+      original._retry = true;
+      try {
+        const token = await refreshAccessToken();
+        setAccessToken(token);
+        original.headers.Authorization = `Bearer ${token}`;
+        return http(original);
+      } catch {
+        setAccessToken(null);
+        localStorage.removeItem("user");
+        if (!window.location.pathname.startsWith("/login")) {
+          window.location.href = "/login?expired=1";
+        }
       }
     }
     return Promise.reject(err);

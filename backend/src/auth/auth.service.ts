@@ -5,7 +5,7 @@ import {
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as argon2 from "argon2";
-import { createHash, randomBytes } from "crypto";
+import { createHash, randomBytes, randomUUID } from "crypto";
 import { UsersService } from "../users/users.service";
 import { Role } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -24,6 +24,7 @@ export class AuthService {
   ) {}
 
   //logique login
+
   async login(email: string, password: string, role?: Role) {
     const user = await this.users.findByEmail(email);
 
@@ -36,10 +37,11 @@ export class AuthService {
       throw new UnauthorizedException("Identifiants invalides");
     }
 
-    const payload = { sub: user.id, role: user.role };
+    const { accessToken, refreshToken } = await this.issueTokens(user);
 
     return {
-      accessToken: await this.jwt.signAsync(payload),
+      accessToken,
+      refreshToken,
       user: {
         id: user.id,
         email: user.email,
@@ -70,8 +72,6 @@ export class AuthService {
       `${origin}/reset-password?token=${token}`,
     );
   }
-
-  //logique réinitailisation mdp
 
   //logique réinitailisation mdp
   async resetPassword(token: string, newPassword: string) {
@@ -110,10 +110,16 @@ export class AuthService {
       }),
     ]);
 
-    // même format de retour que login
-    const payload = { sub: user.id, role: user.role };
+    // changement de mot de passe : on coupe toutes les anciennes sessions
+    await this.prisma.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    const { accessToken, refreshToken } = await this.issueTokens(user);
     return {
-      accessToken: await this.jwt.signAsync(payload),
+      accessToken,
+      refreshToken,
       user: {
         id: user.id,
         email: user.email,
@@ -122,6 +128,77 @@ export class AuthService {
         role: user.role,
       },
     };
+  }
+
+  // loggique garder le user connecté grace au refresh token
+  private async issueTokens(
+    user: { id: string; role: Role },
+    familyId: string = randomUUID(),
+  ) {
+    const accessToken = await this.jwt.signAsync(
+      { sub: user.id, role: user.role },
+      { expiresIn: "15m" },
+    );
+
+    const refreshToken = randomBytes(48).toString("base64url");
+    await this.prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: sha256(refreshToken),
+        familyId,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    });
+
+    return { accessToken, refreshToken };
+  }
+
+  async refresh(rawToken: string) {
+    const record = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: sha256(rawToken) },
+      include: { user: true },
+    });
+    if (!record) throw new UnauthorizedException();
+
+    // Token déjà utilisé => vol probable : on coupe toute la famille
+    const GRACE_MS = 10_000;
+
+    if (record.revokedAt) {
+      const recent = Date.now() - record.revokedAt.getTime() < GRACE_MS;
+      if (!recent) {
+        console.warn("[refresh] rejeu détecté, famille révoquée");
+        await this.prisma.refreshToken.updateMany({
+          where: { familyId: record.familyId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        throw new UnauthorizedException();
+      }
+      if (!record.user.isActive) throw new UnauthorizedException();
+      return this.issueTokens(record.user, record.familyId);
+    }
+    if (record.expiresAt < new Date() || !record.user.isActive) {
+      throw new UnauthorizedException();
+    }
+
+    await this.prisma.refreshToken.update({
+      where: { id: record.id },
+      data: { revokedAt: new Date() },
+    });
+
+    return this.issueTokens(record.user, record.familyId);
+  }
+
+  async logout(rawToken?: string) {
+    if (!rawToken) return;
+    const record = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: sha256(rawToken) },
+    });
+    if (record) {
+      await this.prisma.refreshToken.updateMany({
+        where: { familyId: record.familyId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
   }
 
   //activation compte étudiant

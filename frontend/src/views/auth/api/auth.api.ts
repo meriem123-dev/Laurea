@@ -33,3 +33,7 @@ export async function resetPassword(token: string, password: string) {
   )
   return data
 }
+
+export async function logout() {
+  await http.post('api/auth/logout')
+}

@@ -1,25 +1,45 @@
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+
+import { ValidationPipe } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import cookieParser from "cookie-parser";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.getHttpAdapter().getInstance().set("trust proxy", 1);
 
-  // /health reste à la racine (sondes Render / CD), le reste est sous /api
-  app.setGlobalPrefix('api', { exclude: ['health', 'health/ready'] });
+  // Préfixe API
+  app.setGlobalPrefix("api", {
+    exclude: ["health", "health/ready"],
+  });
 
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  // Validation des DTO
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+    }),
+  );
 
-  // Front (Vercel) et API (Render) sont sur des origines différentes
-  const origins = (process.env.FRONTEND_URL ?? 'http://localhost:5173')
-    .split(',')
-    .map((o) => o.trim());
-  app.enableCors({ origin: origins });
+  // Configuration CORS avec cookies
+  const origins = (process.env.FRONTEND_URL ?? "http://localhost:5173")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  app.enableCors({
+    origin: origins,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  });
+
+  // Lecture des cookies HTTP-only
+  app.use(cookieParser());
 
   app.enableShutdownHooks();
 
-  // 0.0.0.0 indispensable dans un conteneur
-  await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
+  await app.listen(process.env.PORT ?? 3000, "0.0.0.0");
 }
 
 bootstrap();

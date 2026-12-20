@@ -10,6 +10,7 @@
  */
 export type * from './models/User.js'
 export type * from './models/PasswordResetToken.js'
+export type * from './models/RefreshToken.js'
 export type * from './models/Student.js'
 export type * from './models/Teacher.js'
 export type * from './models/Room.js'
